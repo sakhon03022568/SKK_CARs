@@ -1,0 +1,1564 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ระบบควบคุมการใช้รถยนต์และน้ำมัน</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <style>
+    body { font-family: 'Prompt', sans-serif; background-color: #f1f5f9; }
+    .tab-btn.active { background-color: #4f46e5; color: #ffffff; box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25); }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff !important; }
+      #print-yp6-area { display: block !important; width: 100%; }
+      .print-table th, .print-table td { border: 1px solid #333 !important; padding: 6px !important; font-size: 12px !important; }
+    }
+  </style>
+</head>
+<body class="text-slate-800">
+
+<!-- ==================== LOGIN VIEW ==================== -->
+<div id="login-view" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-indigo-900 via-slate-900 to-indigo-950">
+  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-8 relative">
+    <button onclick="openConfigModal()" title="ตั้งค่า Web App URL" class="absolute top-4 right-4 text-slate-400 hover:text-indigo-600 p-2">
+      <i class="fa-solid fa-gear text-lg"></i>
+    </button>
+    <div class="text-center mb-8">
+      <div class="w-16 h-16 bg-indigo-100 text-indigo-600 rounded-2xl flex items-center justify-center mx-auto mb-4 text-3xl shadow-inner">
+        <i class="fa-solid fa-car-side"></i>
+      </div>
+      <h1 class="text-2xl font-bold text-slate-800">ระบบควบคุมการใช้รถ</h1>
+      <p class="text-sm text-slate-500 mt-1">เข้าสู่ระบบด้วยรหัสพนักงาน</p>
+    </div>
+
+    <form id="login-form" class="space-y-4">
+      <div>
+        <label class="block text-sm font-medium text-slate-700 mb-1">รหัสพนักงาน (Emp ID)</label>
+        <div class="relative">
+          <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400"><i class="fa-solid fa-id-badge"></i></span>
+          <input type="text" id="login-empId" required placeholder="เช่น 501234"
+            class="w-full pl-10 pr-4 py-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition">
+        </div>
+      </div>
+      <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 rounded-xl shadow-lg shadow-indigo-500/30 transition flex items-center justify-center gap-2">
+        <i class="fa-solid fa-right-to-bracket"></i> เข้าสู่ระบบ
+      </button>
+    </form>
+
+    <div id="api-warning" class="hidden mt-4 p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800">
+      <i class="fa-solid fa-triangle-exclamation mr-1"></i> ยังไม่ได้ตั้งค่า Google Apps Script URL กรุณากดไอคอน <i class="fa-solid fa-gear"></i> ด้านขวาบนเพื่อระบุ URL
+    </div>
+  </div>
+</div>
+
+<!-- ==================== MAIN APP VIEW ==================== -->
+<div id="app-view" class="hidden min-h-screen flex flex-col md:flex-row">
+
+  <!-- Mobile Header -->
+  <header class="no-print md:hidden bg-slate-900 text-white p-4 flex items-center justify-between sticky top-0 z-30 shadow-md">
+    <div class="flex items-center gap-2 font-bold text-lg">
+      <i class="fa-solid fa-car-side text-indigo-400"></i> ระบบควบคุมการใช้รถ
+    </div>
+    <button onclick="toggleSidebar()" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700">
+      <i class="fa-solid fa-bars"></i>
+    </button>
+  </header>
+
+  <!-- Sidebar -->
+  <aside id="sidebar" class="no-print fixed md:static inset-y-0 left-0 w-64 bg-slate-900 text-slate-200 flex flex-col z-40 transform -translate-x-full md:translate-x-0 transition-transform duration-200">
+    <div class="p-5 border-b border-slate-800 hidden md:flex items-center gap-3">
+      <div class="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center text-white text-xl">
+        <i class="fa-solid fa-car-side"></i>
+      </div>
+      <div>
+        <div class="font-bold text-white leading-tight">Vehicle Control</div>
+        <div class="text-xs text-slate-400">ระบบบริหารจัดการยานพาหนะ</div>
+      </div>
+    </div>
+
+    <!-- User Info -->
+    <div class="p-4 border-b border-slate-800 bg-slate-800/50">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-full bg-indigo-500/20 text-indigo-300 flex items-center justify-center font-bold">
+          <i class="fa-solid fa-user"></i>
+        </div>
+        <div class="overflow-hidden">
+          <div id="user-name" class="font-semibold text-sm text-white truncate">-</div>
+          <div id="user-dept" class="text-xs text-slate-400 truncate">-</div>
+          <span id="user-role-badge" class="inline-block mt-1 px-2 py-0.5 text-[10px] font-semibold rounded-full bg-slate-700 text-slate-300">User</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Navigation -->
+    <nav class="flex-1 p-3 space-y-1 overflow-y-auto">
+      <button onclick="switchTab('usage')" data-tab="usage" class="tab-btn active w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition hover:bg-slate-800">
+        <i class="fa-solid fa-route w-5 text-center"></i> ขอใช้รถ / คืนรถ
+      </button>
+      <button onclick="switchTab('inspection')" data-tab="inspection" class="tab-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition hover:bg-slate-800">
+        <i class="fa-solid fa-clipboard-check w-5 text-center"></i> ตรวจสภาพรถ
+      </button>
+      <button onclick="switchTab('fuel')" data-tab="fuel" class="tab-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition hover:bg-slate-800">
+        <i class="fa-solid fa-gas-pump w-5 text-center"></i> บันทึกเติมน้ำมัน
+      </button>
+      <button onclick="switchTab('yp6')" data-tab="yp6" class="tab-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition hover:bg-slate-800">
+        <i class="fa-solid fa-file-lines w-5 text-center"></i> รายงาน ยพ.6
+      </button>
+      <button onclick="switchTab('cars')" data-tab="cars" class="tab-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition hover:bg-slate-800">
+        <i class="fa-solid fa-car w-5 text-center"></i> ข้อมูลรถ & ภาษี
+      </button>
+      <button id="nav-users" onclick="switchTab('users')" data-tab="users" class="hidden tab-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition hover:bg-slate-800">
+        <i class="fa-solid fa-users-gear w-5 text-center"></i> จัดการผู้ใช้งาน
+      </button>
+    </nav>
+
+    <div class="p-3 border-t border-slate-800 space-y-1">
+      <button onclick="openConfigModal()" class="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs text-slate-400 hover:bg-slate-800 hover:text-white transition">
+        <i class="fa-solid fa-gear w-5 text-center"></i> ตั้งค่า API URL
+      </button>
+      <button onclick="logout()" class="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm text-rose-400 hover:bg-rose-500/10 transition">
+        <i class="fa-solid fa-right-from-bracket w-5 text-center"></i> ออกจากระบบ
+      </button>
+    </div>
+  </aside>
+
+  <!-- Sidebar Overlay on mobile -->
+  <div id="sidebar-overlay" onclick="toggleSidebar()" class="fixed inset-0 bg-black/50 z-30 hidden md:hidden"></div>
+
+  <!-- Main Content -->
+  <main class="flex-1 p-4 md:p-8 overflow-y-auto">
+
+    <!-- ==================== TAB 1: USAGE & APPROVAL ==================== -->
+    <section id="tab-usage" class="tab-content space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-2xl font-bold text-slate-800">ภาพรวมและการขอใช้รถ</h2>
+          <p class="text-sm text-slate-500">ส่งคำขอใช้รถ อนุมัติ และบันทึกการคืนรถ</p>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="loadUsageDashboard()" class="px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-medium hover:bg-slate-50 shadow-sm">
+            <i class="fa-solid fa-rotate"></i> รีเฟรช
+          </button>
+          <button onclick="openUseCarModal()" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-semibold shadow-md shadow-indigo-500/20 flex items-center gap-2">
+            <i class="fa-solid fa-plus"></i> ขอใช้รถ
+          </button>
+        </div>
+      </div>
+
+      <!-- Summary Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100">
+          <div class="text-xs font-medium text-slate-400">รถทั้งหมดในระบบ</div>
+          <div id="stat-total-cars" class="text-2xl font-bold text-slate-800 mt-1">-</div>
+        </div>
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100">
+          <div class="text-xs font-medium text-amber-500">รออนุมัติ</div>
+          <div id="stat-pending-uses" class="text-2xl font-bold text-amber-600 mt-1">-</div>
+        </div>
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100">
+          <div class="text-xs font-medium text-emerald-500">กำลังใช้งาน</div>
+          <div id="stat-active-uses" class="text-2xl font-bold text-emerald-600 mt-1">-</div>
+        </div>
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100">
+          <div class="text-xs font-medium text-rose-500">ภาษีใกล้หมด / หมดอายุ</div>
+          <div id="stat-tax-alert" class="text-2xl font-bold text-rose-600 mt-1">-</div>
+        </div>
+      </div>
+
+      <!-- Tax Alerts Banner -->
+      <div id="tax-alert-box" class="hidden bg-rose-50 border border-rose-200 rounded-2xl p-4 text-sm text-rose-800">
+        <div class="font-semibold flex items-center gap-2 mb-1"><i class="fa-solid fa-bell"></i> แจ้งเตือนภาษี/พรบ. รถยนต์ (หมดอายุหรือเหลือไม่เกิน 30 วัน)</div>
+        <ul id="tax-alert-list" class="list-disc list-inside space-y-0.5 text-xs"></ul>
+      </div>
+
+      <!-- Pending Approvals -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
+        <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+          <h3 class="font-bold text-slate-800 flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> รายการรออนุมัติใช้รถ
+          </h3>
+        </div>
+        <div id="pending-uses-list" class="divide-y divide-slate-100 p-4 text-sm text-slate-500">กำลังโหลด...</div>
+      </div>
+
+      <!-- Active Uses -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
+        <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+          <h3 class="font-bold text-slate-800 flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> รถที่กำลังใช้งาน (รอคืนรถ)
+          </h3>
+        </div>
+        <div id="active-uses-list" class="divide-y divide-slate-100 p-4 text-sm text-slate-500">กำลังโหลด...</div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: INSPECTION ==================== -->
+    <section id="tab-inspection" class="tab-content hidden space-y-6">
+      <div>
+        <h2 class="text-2xl font-bold text-slate-800">บันทึกการตรวจสภาพรถยนต์</h2>
+        <p class="text-sm text-slate-500">ตรวจสอบความพร้อมก่อนออกเดินทางและแนบภาพถ่าย</p>
+      </div>
+
+      <form id="inspection-form" class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 space-y-5 max-w-3xl">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label class="block text-sm font-medium mb-1">ทะเบียนรถ *</label>
+            <select id="ins-plate" required onchange="autoFillCar('ins')" class="w-full p-2.5 border border-slate-300 rounded-xl bg-white outline-none focus:ring-2 focus:ring-indigo-500"></select>
+          </div>
+          <div>
+            <label class="block text-sm font-medium mb-1">สังกัด</label>
+            <input type="text" id="ins-sangkat" readonly class="w-full p-2.5 border border-slate-200 bg-slate-50 rounded-xl text-slate-600">
+          </div>
+          <div>
+            <label class="block text-sm font-medium mb-1">แผนก</label>
+            <input type="text" id="ins-phanek" readonly class="w-full p-2.5 border border-slate-200 bg-slate-50 rounded-xl text-slate-600">
+          </div>
+        </div>
+
+        <div class="border-t border-slate-100 pt-4">
+          <h3 class="font-semibold text-slate-700 mb-3">รายการตรวจเช็ก 6 จุด</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="p-3 border rounded-xl flex items-center justify-between">
+              <span class="text-sm font-medium">1. ระบบไฟส่องสว่าง/ไฟเลี้ยว</span>
+              <select id="ins-c_light" class="text-sm border rounded-lg p-1.5 bg-slate-50">
+                <option value="ปกติ">ปกติ</option><option value="ผิดปกติ">ผิดปกติ</option>
+              </select>
+            </div>
+            <div class="p-3 border rounded-xl flex items-center justify-between">
+              <span class="text-sm font-medium">2. สภาพยาง / ลมยาง</span>
+              <select id="ins-c_tire" class="text-sm border rounded-lg p-1.5 bg-slate-50">
+                <option value="ปกติ">ปกติ</option><option value="ผิดปกติ">ผิดปกติ</option>
+              </select>
+            </div>
+            <div class="p-3 border rounded-xl flex items-center justify-between">
+              <span class="text-sm font-medium">3. น้ำมันเครื่อง / น้ำหล่อเย็น</span>
+              <select id="ins-c_fluid" class="text-sm border rounded-lg p-1.5 bg-slate-50">
+                <option value="ปกติ">ปกติ</option><option value="ผิดปกติ">ผิดปกติ</option>
+              </select>
+            </div>
+            <div class="p-3 border rounded-xl flex items-center justify-between">
+              <span class="text-sm font-medium">4. แบตเตอรี่</span>
+              <select id="ins-c_battery" class="text-sm border rounded-lg p-1.5 bg-slate-50">
+                <option value="ปกติ">ปกติ</option><option value="ผิดปกติ">ผิดปกติ</option>
+              </select>
+            </div>
+            <div class="p-3 border rounded-xl flex items-center justify-between">
+              <span class="text-sm font-medium">5. ระบบเบรก</span>
+              <select id="ins-c_brake" class="text-sm border rounded-lg p-1.5 bg-slate-50">
+                <option value="ปกติ">ปกติ</option><option value="ผิดปกติ">ผิดปกติ</option>
+              </select>
+            </div>
+            <div class="p-3 border rounded-xl flex items-center justify-between">
+              <span class="text-sm font-medium">6. ความสะอาดภายใน/นอก</span>
+              <select id="ins-c_clean" class="text-sm border rounded-lg p-1.5 bg-slate-50">
+                <option value="ปกติ">ปกติ</option><option value="ผิดปกติ">ผิดปกติ</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium mb-1">หมายเหตุ / จุดที่พบปัญหา</label>
+          <textarea id="ins-note" rows="2" placeholder="ระบุรายละเอียดเพิ่มเติม (ถ้ามี)" class="w-full p-2.5 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium mb-1">แนบรูปภาพสภาพรถ</label>
+          <input type="file" id="ins-image" accept="image/*" class="block w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100">
+        </div>
+
+        <button type="submit" class="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl shadow-md transition">
+          <i class="fa-solid fa-save mr-1"></i> บันทึกการตรวจสภาพ
+        </button>
+      </form>
+    </section>
+
+    <!-- ==================== TAB 3: FUEL LOGS ==================== -->
+    <section id="tab-fuel" class="tab-content hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-2xl font-bold text-slate-800">ประวัติการเติมน้ำมัน & ตั้งหนี้</h2>
+          <p class="text-sm text-slate-500">บันทึกบิลน้ำมัน เอกสาร ยพ. งบประมาณ และการตั้งหนี้</p>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="loadFuels()" class="px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-medium hover:bg-slate-50">
+            <i class="fa-solid fa-rotate"></i>
+          </button>
+          <button onclick="openFuelModal()" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-semibold shadow-md flex items-center gap-2">
+            <i class="fa-solid fa-plus"></i> บันทึกเติมน้ำมัน
+          </button>
+        </div>
+      </div>
+
+      <!-- Filters & Summary -->
+      <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex flex-wrap items-center gap-3">
+        <input type="text" id="fuel-search" oninput="renderFuels()" placeholder="ค้นหา ทะเบียน, ผู้เติม, ปั๊ม, เลขใบกำกับ..." class="flex-1 min-w-[200px] p-2.5 border border-slate-300 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500">
+        <select id="fuel-debt-filter" onchange="renderFuels()" class="p-2.5 border border-slate-300 rounded-xl text-sm bg-white">
+          <option value="all">สถานะตั้งหนี้: ทั้งหมด</option>
+          <option value="pending">ยังไม่ตั้งหนี้</option>
+          <option value="done">ตั้งหนี้แล้ว</option>
+        </select>
+        <div class="ml-auto text-sm font-semibold text-indigo-700 bg-indigo-50 px-4 py-2 rounded-xl">
+          ยอดรวมที่แสดง: <span id="fuel-total-sum">0.00</span> บาท
+        </div>
+      </div>
+
+      <!-- Fuel Table -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-x-auto">
+        <table class="w-full text-left text-sm whitespace-nowrap">
+          <thead class="bg-slate-50 text-slate-600 border-b border-slate-100">
+            <tr>
+              <th class="p-3.5">วันที่</th>
+              <th class="p-3.5">ทะเบียนรถ</th>
+              <th class="p-3.5">ผู้เติม</th>
+              <th class="p-3.5">ชนิด / ปั๊ม</th>
+              <th class="p-3.5 text-right">ลิตร</th>
+              <th class="p-3.5 text-right">รวมเงิน (฿)</th>
+              <th class="p-3.5">การจ่าย</th>
+              <th class="p-3.5">งบ / WBS</th>
+              <th class="p-3.5">ตั้งหนี้</th>
+              <th class="p-3.5">ไฟล์แนบ</th>
+              <th class="p-3.5 text-center">จัดการ</th>
+            </tr>
+          </thead>
+          <tbody id="fuel-tbody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: YP6 REPORT ==================== -->
+    <section id="tab-yp6" class="tab-content hidden space-y-6">
+      <div class="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-2xl font-bold text-slate-800">รายงานประวัติการใช้รถ (ยพ.6)</h2>
+          <p class="text-sm text-slate-500">ตรวจสอบประวัติการใช้รถที่อนุมัติแล้วและสั่งพิมพ์แบบฟอร์ม</p>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="loadCarLogs()" class="px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-medium hover:bg-slate-50">
+            <i class="fa-solid fa-rotate"></i> โหลดข้อมูล
+          </button>
+          <button onclick="exportYP6CSV()" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-medium">
+            <i class="fa-solid fa-file-excel mr-1"></i> Export CSV
+          </button>
+          <button onclick="window.print()" class="px-4 py-2.5 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-sm font-medium">
+            <i class="fa-solid fa-print mr-1"></i> พิมพ์ ยพ.6
+          </button>
+        </div>
+      </div>
+
+      <div class="no-print bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex flex-wrap gap-3">
+        <select id="yp6-plate-filter" onchange="renderYP6()" class="p-2.5 border border-slate-300 rounded-xl text-sm bg-white min-w-[180px]">
+          <option value="">-- รถทุกคัน --</option>
+        </select>
+        <input type="text" id="yp6-search" oninput="renderYP6()" placeholder="ค้นหาชื่อผู้ใช้, สถานที่, เดือน/ปี (เช่น /12/2026)..." class="flex-1 min-w-[220px] p-2.5 border border-slate-300 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500">
+      </div>
+
+      <div id="print-yp6-area" class="bg-white rounded-2xl shadow-sm border border-slate-100 p-4 overflow-x-auto">
+        <div class="hidden print:block text-center mb-4">
+          <h3 class="text-lg font-bold">แบบรายงานการใช้รถยนต์ (ยพ.6)</h3>
+          <p id="print-yp6-subtitle" class="text-sm"></p>
+        </div>
+        <table class="print-table w-full text-left text-sm whitespace-nowrap">
+          <thead class="bg-slate-50 text-slate-600 border-b border-slate-200">
+            <tr>
+              <th class="p-3">วัน/เวลา</th>
+              <th class="p-3">ทะเบียนรถ</th>
+              <th class="p-3">ผู้ขอใช้รถ</th>
+              <th class="p-3">สถานที่ไปปฏิบัติงาน</th>
+              <th class="p-3 text-right">ไมล์ก่อน</th>
+              <th class="p-3 text-right">ไมล์หลัง</th>
+              <th class="p-3 text-right">ระยะทาง (กม.)</th>
+              <th class="p-3">สถานะ</th>
+              <th class="p-3">ผู้อนุมัติ</th>
+            </tr>
+          </thead>
+          <tbody id="yp6-tbody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 5: CARS & TAX ==================== -->
+    <section id="tab-cars" class="tab-content hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-2xl font-bold text-slate-800">ทะเบียนรถยนต์และวันครบกำหนดภาษี</h2>
+          <p class="text-sm text-slate-500">จัดการข้อมูลรถยนต์ในสังกัดและการแจ้งเตือนต่อภาษี</p>
+        </div>
+        <button id="btn-add-car" onclick="openCarModal()" class="hidden px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-semibold shadow-md flex items-center gap-2">
+          <i class="fa-solid fa-plus"></i> เพิ่มรถยนต์
+        </button>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-x-auto">
+        <table class="w-full text-left text-sm whitespace-nowrap">
+          <thead class="bg-slate-50 text-slate-600 border-b border-slate-100">
+            <tr>
+              <th class="p-3.5">รหัส</th>
+              <th class="p-3.5">ทะเบียนรถ</th>
+              <th class="p-3.5">ยี่ห้อ / ประเภท</th>
+              <th class="p-3.5">สังกัด / แผนก</th>
+              <th class="p-3.5">วันครบกำหนดภาษี</th>
+              <th class="p-3.5">ประเภทภาษี</th>
+              <th class="p-3.5">สถานะภาษี</th>
+              <th class="p-3.5 text-center admin-col hidden">จัดการ</th>
+            </tr>
+          </thead>
+          <tbody id="cars-tbody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 6: USERS (ADMIN ONLY) ==================== -->
+    <section id="tab-users" class="tab-content hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-2xl font-bold text-slate-800">จัดการผู้ใช้งานระบบ</h2>
+          <p class="text-sm text-slate-500">เพิ่ม แก้ไข ลบ และกำหนดสิทธิ์ Admin / User</p>
+        </div>
+        <button onclick="openUserModal()" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-semibold shadow-md flex items-center gap-2">
+          <i class="fa-solid fa-user-plus"></i> เพิ่มผู้ใช้งาน
+        </button>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-x-auto">
+        <table class="w-full text-left text-sm whitespace-nowrap">
+          <thead class="bg-slate-50 text-slate-600 border-b border-slate-100">
+            <tr>
+              <th class="p-3.5">รหัสพนักงาน</th>
+              <th class="p-3.5">ชื่อ-นามสกุล</th>
+              <th class="p-3.5">แผนก / หน่วยงาน</th>
+              <th class="p-3.5">สิทธิ์ (Role)</th>
+              <th class="p-3.5 text-center">จัดการ</th>
+            </tr>
+          </thead>
+          <tbody id="users-tbody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- ==================== MODALS ==================== -->
+
+<!-- Modal: Config URL -->
+<div id="modal-config" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50">
+  <div class="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4">
+    <h3 class="text-lg font-bold">ตั้งค่า Google Apps Script Web App URL</h3>
+    <p class="text-xs text-slate-500">วาง URL ที่ได้จากการ Deploy Code.gs (ลงท้ายด้วย /exec)</p>
+    <input type="url" id="config-url-input" placeholder="https://script.google.com/macros/s/.../exec" class="w-full p-3 border border-slate-300 rounded-xl text-sm outline-none focus:ring-2 focus:ring-indigo-500">
+    <div class="flex justify-end gap-2">
+      <button onclick="closeModal('modal-config')" class="px-4 py-2 bg-slate-100 rounded-xl text-sm">ปิด</button>
+      <button onclick="saveConfigUrl()" class="px-5 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold">บันทึก URL</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Request Use Car -->
+<div id="modal-use-car" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50">
+  <div class="bg-white rounded-2xl max-w-lg w-full p-6">
+    <h3 class="text-lg font-bold mb-4">ส่งคำขอใช้รถยนต์</h3>
+    <form id="use-car-form" class="space-y-4">
+      <div>
+        <label class="block text-sm font-medium mb-1">เลือกรถยนต์ *</label>
+        <select id="use-plate" required onchange="autoFillCar('use')" class="w-full p-2.5 border border-slate-300 rounded-xl bg-white"></select>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">สังกัด</label>
+          <input type="text" id="use-sangkat" readonly class="w-full p-2 border bg-slate-50 rounded-xl text-sm">
+        </div>
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">แผนก</label>
+          <input type="text" id="use-phanek" readonly class="w-full p-2 border bg-slate-50 rounded-xl text-sm">
+        </div>
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">ยี่ห้อ</label>
+          <input type="text" id="use-brand" readonly class="w-full p-2 border bg-slate-50 rounded-xl text-sm">
+        </div>
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">ประเภทรถ</label>
+          <input type="text" id="use-type" readonly class="w-full p-2 border bg-slate-50 rounded-xl text-sm">
+        </div>
+      </div>
+      <div>
+        <label class="block text-sm font-medium mb-1">เลขไมล์ก่อนเดินทาง *</label>
+        <input type="number" id="use-startMile" required min="0" placeholder="กรอกเลขไมล์ปัจจุบัน" class="w-full p-2.5 border border-slate-300 rounded-xl">
+      </div>
+      <div>
+        <label class="block text-sm font-medium mb-1">สถานที่ / ภารกิจ *</label>
+        <input type="text" id="use-location" required placeholder="ระบุสถานที่ไปปฏิบัติงาน" class="w-full p-2.5 border border-slate-300 rounded-xl">
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeModal('modal-use-car')" class="px-4 py-2 bg-slate-100 rounded-xl text-sm">ยกเลิก</button>
+        <button type="submit" class="px-5 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold">ส่งคำขอใช้รถ</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal: Return Car -->
+<div id="modal-return-car" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50">
+  <div class="bg-white rounded-2xl max-w-md w-full p-6">
+    <h3 class="text-lg font-bold mb-2">บันทึกการคืนรถยนต์</h3>
+    <p id="return-car-info" class="text-sm text-slate-500 mb-4"></p>
+    <form id="return-car-form" class="space-y-4">
+      <input type="hidden" id="return-useId">
+      <input type="hidden" id="return-startMile">
+      <div>
+        <label class="block text-sm font-medium mb-1">เลขไมล์หลังใช้งาน *</label>
+        <input type="number" id="return-endMile" required oninput="calcReturnDist()" class="w-full p-2.5 border border-slate-300 rounded-xl">
+        <div id="return-dist-preview" class="text-xs text-indigo-600 mt-1 font-medium"></div>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="closeModal('modal-return-car')" class="px-4 py-2 bg-slate-100 rounded-xl text-sm">ยกเลิก</button>
+        <button type="submit" class="px-5 py-2 bg-emerald-600 text-white rounded-xl text-sm font-semibold">ยืนยันการคืนรถ</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal: Add/Edit Fuel -->
+<div id="modal-fuel" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50 overflow-y-auto">
+  <div class="bg-white rounded-2xl max-w-2xl w-full p-6 my-8">
+    <h3 id="fuel-modal-title" class="text-lg font-bold mb-4">บันทึกเติมน้ำมัน</h3>
+    <form id="fuel-form" class="space-y-3 text-sm">
+      <input type="hidden" id="fuel-id">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div>
+          <label class="block font-medium mb-1">วันที่เติม *</label>
+          <input type="date" id="fuel-date" required class="w-full p-2 border rounded-xl">
+        </div>
+        <div>
+          <label class="block font-medium mb-1">ทะเบียนรถ *</label>
+          <select id="fuel-plate" required onchange="autoFillCar('fuel')" class="w-full p-2 border rounded-xl bg-white"></select>
+        </div>
+        <div>
+          <label class="block font-medium mb-1">เลขไมล์ *</label>
+          <input type="number" id="fuel-mile" required class="w-full p-2 border rounded-xl">
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">สังกัด</label>
+          <input type="text" id="fuel-sangkat" class="w-full p-2 border bg-slate-50 rounded-xl">
+        </div>
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">แผนก</label>
+          <input type="text" id="fuel-phanek" class="w-full p-2 border bg-slate-50 rounded-xl">
+        </div>
+        <div>
+          <label class="block font-medium mb-1">ชนิดน้ำมัน *</label>
+          <select id="fuel-type" class="w-full p-2 border rounded-xl bg-white">
+            <option value="ดีเซล B7">ดีเซล B7</option>
+            <option value="ดีเซลพรีเมียม">ดีเซลพรีเมียม</option>
+            <option value="แก๊สโซฮอล์ 95">แก๊สโซฮอล์ 95</option>
+            <option value="แก๊สโซฮอล์ 91">แก๊สโซฮอล์ 91</option>
+            <option value="E20">E20</option>
+          </select>
+        </div>
+        <div>
+          <label class="block font-medium mb-1">การชำระเงิน *</label>
+          <select id="fuel-payType" class="w-full p-2 border rounded-xl bg-white">
+            <option value="เงินสด/สำรองจ่าย">เงินสด/สำรองจ่าย</option>
+            <option value="บัตร Fleet Card">บัตร Fleet Card</option>
+            <option value="เครดิต/วางบิล">เครดิต/วางบิล</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block font-medium mb-1">สถานีบริการ (ปั๊ม) *</label>
+          <input type="text" id="fuel-station" required placeholder="เช่น ปตท. / บางจาก" class="w-full p-2 border rounded-xl">
+        </div>
+        <div>
+          <label class="block font-medium mb-1">เลขที่ใบกำกับภาษี</label>
+          <input type="text" id="fuel-taxInvoice" class="w-full p-2 border rounded-xl">
+        </div>
+      </div>
+
+      <div class="grid grid-cols-3 gap-3">
+        <div>
+          <label class="block font-medium mb-1">ราคา/ลิตร</label>
+          <input type="number" step="0.01" id="fuel-price" oninput="calcFuelTotal()" class="w-full p-2 border rounded-xl">
+        </div>
+        <div>
+          <label class="block font-medium mb-1">จำนวน (ลิตร)</label>
+          <input type="number" step="0.01" id="fuel-quantity" oninput="calcFuelTotal()" class="w-full p-2 border rounded-xl">
+        </div>
+        <div>
+          <label class="block font-medium mb-1">รวมเงิน (บาท) *</label>
+          <input type="number" step="0.01" id="fuel-totalAmount" required class="w-full p-2 border rounded-xl font-bold text-indigo-700">
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t">
+        <div>
+          <label class="block text-xs font-medium mb-1">เล่มที่ (ยพ.)</label>
+          <input type="text" id="fuel-bookNo" class="w-full p-2 border rounded-xl">
+        </div>
+        <div>
+          <label class="block text-xs font-medium mb-1">เลขที่เอกสาร</label>
+          <input type="text" id="fuel-docNo" class="w-full p-2 border rounded-xl">
+        </div>
+        <div>
+          <label class="block text-xs font-medium mb-1">โครงข่าย (Network)</label>
+          <input type="text" id="fuel-network" class="w-full p-2 border rounded-xl">
+        </div>
+        <div>
+          <label class="block text-xs font-medium mb-1">WBS / งบประมาณ</label>
+          <input type="text" id="fuel-wbs" placeholder="WBS" class="w-full p-2 border rounded-xl mb-1">
+          <input type="text" id="fuel-budget" placeholder="รหัสงบ" class="w-full p-2 border rounded-xl">
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t">
+        <div>
+          <label class="block text-xs font-medium mb-1">แนบใบเสร็จรับเงิน</label>
+          <input type="file" id="fuel-receipt" accept="image/*,application/pdf" class="w-full text-xs">
+        </div>
+        <div>
+          <label class="block text-xs font-medium mb-1">แนบใบ ยพ.</label>
+          <input type="file" id="fuel-yp" accept="image/*,application/pdf" class="w-full text-xs">
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-3">
+        <button type="button" onclick="closeModal('modal-fuel')" class="px-4 py-2 bg-slate-100 rounded-xl">ยกเลิก</button>
+        <button type="submit" class="px-5 py-2 bg-indigo-600 text-white rounded-xl font-semibold">บันทึกข้อมูล</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal: Add/Edit Car -->
+<div id="modal-car" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50">
+  <div class="bg-white rounded-2xl max-w-lg w-full p-6">
+    <h3 id="car-modal-title" class="text-lg font-bold mb-4">เพิ่มข้อมูลรถยนต์</h3>
+    <form id="car-form" class="space-y-3 text-sm">
+      <input type="hidden" id="car-id">
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block font-medium mb-1">สังกัด *</label>
+          <input type="text" id="car-sangkat" required class="w-full p-2 border rounded-xl">
+        </div>
+        <div>
+          <label class="block font-medium mb-1">แผนก *</label>
+          <input type="text" id="car-phanek" required class="w-full p-2 border rounded-xl">
+        </div>
+      </div>
+      <div class="grid grid-cols-3 gap-3">
+        <div>
+          <label class="block font-medium mb-1">ทะเบียนรถ *</label>
+          <input type="text" id="car-plate" required class="w-full p-2 border rounded-xl">
+        </div>
+        <div>
+          <label class="block font-medium mb-1">ยี่ห้อ *</label>
+          <input type="text" id="car-brand" required class="w-full p-2 border rounded-xl">
+        </div>
+        <div>
+          <label class="block font-medium mb-1">ประเภทรถ *</label>
+          <input type="text" id="car-type" required placeholder="กระบะ 4 ประตู" class="w-full p-2 border rounded-xl">
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block font-medium mb-1">วันครบกำหนดภาษี</label>
+          <input type="date" id="car-taxDate" class="w-full p-2 border rounded-xl">
+        </div>
+        <div>
+          <label class="block font-medium mb-1">ประเภทภาษี</label>
+          <input type="text" id="car-taxType" placeholder="เช่น ภาษี+พรบ." class="w-full p-2 border rounded-xl">
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-3">
+        <button type="button" onclick="closeModal('modal-car')" class="px-4 py-2 bg-slate-100 rounded-xl">ยกเลิก</button>
+        <button type="submit" class="px-5 py-2 bg-indigo-600 text-white rounded-xl font-semibold">บันทึก</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal: Add/Edit User -->
+<div id="modal-user" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50">
+  <div class="bg-white rounded-2xl max-w-md w-full p-6">
+    <h3 id="user-modal-title" class="text-lg font-bold mb-4">เพิ่มผู้ใช้งาน</h3>
+    <form id="user-form" class="space-y-3 text-sm">
+      <input type="hidden" id="user-originalEmpId">
+      <div>
+        <label class="block font-medium mb-1">รหัสพนักงาน *</label>
+        <input type="text" id="user-empId" required class="w-full p-2.5 border rounded-xl">
+      </div>
+      <div>
+        <label class="block font-medium mb-1">ชื่อ-นามสกุล *</label>
+        <input type="text" id="user-input-name" required class="w-full p-2.5 border rounded-xl">
+      </div>
+      <div>
+        <label class="block font-medium mb-1">แผนก / หน่วยงาน *</label>
+        <input type="text" id="user-input-dept" required class="w-full p-2.5 border rounded-xl">
+      </div>
+      <div>
+        <label class="block font-medium mb-1">สิทธิ์ (Role) *</label>
+        <select id="user-input-role" class="w-full p-2.5 border rounded-xl bg-white">
+          <option value="User">User (พนักงานทั่วไป)</option>
+          <option value="Admin">Admin (ผู้ดูแล/ผู้อนุมัติ)</option>
+        </select>
+      </div>
+      <div class="flex justify-end gap-2 pt-3">
+        <button type="button" onclick="closeModal('modal-user')" class="px-4 py-2 bg-slate-100 rounded-xl">ยกเลิก</button>
+        <button type="submit" class="px-5 py-2 bg-indigo-600 text-white rounded-xl font-semibold">บันทึก</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ==================== JAVASCRIPT ==================== -->
+<script>
+// 🔴 ใส่ URL ของ Google Apps Script Web App ที่ Deploy แล้วตรงนี้ (หรือตั้งค่าผ่านหน้าเว็บ)
+const DEFAULT_SCRIPT_URL = '';
+
+let currentUser = null;
+let carsList = [];
+let activeUsesList = [];
+let fuelsList = [];
+let carLogsList = [];
+let usersList = [];
+
+function getScriptUrl() {
+  return localStorage.getItem('GAS_SCRIPT_URL') || DEFAULT_SCRIPT_URL;
+}
+
+// ป้องกัน XSS
+function esc(str) {
+  return String(str ?? '').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+}
+
+// เรียก API ไปยัง Google Apps Script (ใช้ text/plain เพื่อเลี่ยง CORS preflight)
+async function callApi(payload, showLoading = true) {
+  const url = getScriptUrl();
+  if (!url) {
+    Swal.fire('ยังไม่ได้ตั้งค่า API URL', 'กรุณาระบุ Google Apps Script Web App URL ในเมนูตั้งค่า', 'warning');
+    openConfigModal();
+    throw new Error('Missing SCRIPT_URL');
+  }
+  if (showLoading) {
+    Swal.fire({ title: 'กำลังดำเนินการ...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+  }
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (showLoading) Swal.close();
+    return data;
+  } catch (err) {
+    if (showLoading) Swal.close();
+    Swal.fire('เชื่อมต่อเซิร์ฟเวอร์ล้มเหลว', err.message, 'error');
+    throw err;
+  }
+}
+
+// บีบอัดภาพก่อนแปลง Base64 (ช่วยให้ส่งไป Drive เร็วและไม่เกินลิมิต)
+function fileToBase64(file, maxWidth = 1000, quality = 0.75) {
+  return new Promise((resolve, reject) => {
+    if (!file) return resolve('');
+    if (!file.type.startsWith('image/')) {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        let w = img.width, h = img.height;
+        if (w > maxWidth) { h = Math.round(h * maxWidth / w); w = maxWidth; }
+        canvas.width = w; canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.onerror = reject;
+      img.src = e.target.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+// จัดการวันที่ (รองรับทั้ง ISO string จาก Google Sheets และ dd/MM/yyyy)
+function parseDateObj(val) {
+  if (!val) return null;
+  if (typeof val === 'string' && /^\d{2}\/\d{2}\/\d{4}/.test(val)) {
+    const [d, m, y] = val.split(' ')[0].split('/');
+    return new Date(Number(y), Number(m) - 1, Number(d));
+  }
+  const dt = new Date(val);
+  return isNaN(dt.getTime()) ? null : dt;
+}
+function formatDateTH(val) {
+  const dt = parseDateObj(val);
+  if (!dt) return val || '-';
+  return dt.toLocaleDateString('th-TH', { day: '2-digit', month: '2-digit', year: 'numeric' });
+}
+function toInputDate(val) {
+  const dt = parseDateObj(val);
+  if (!dt) return '';
+  const pad = n => String(n).padStart(2, '0');
+  return `${dt.getFullYear()}-${pad(dt.getMonth()+1)}-${pad(dt.getDate())}`;
+}
+
+// ==================== INITIALIZATION & AUTH ====================
+window.addEventListener('DOMContentLoaded', () => {
+  if (!getScriptUrl()) document.getElementById('api-warning').classList.remove('hidden');
+  const savedUser = localStorage.getItem('CAR_APP_USER');
+  if (savedUser) {
+    currentUser = JSON.parse(savedUser);
+    initApp();
+  }
+});
+
+document.getElementById('login-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const empId = document.getElementById('login-empId').value.trim();
+  const res = await callApi({ action: 'login', empId });
+  if (res.status === 'success') {
+    currentUser = res.data;
+    localStorage.setItem('CAR_APP_USER', JSON.stringify(currentUser));
+    initApp();
+  } else {
+    Swal.fire('เข้าสู่ระบบไม่สำเร็จ', res.message, 'error');
+  }
+});
+
+function logout() {
+  localStorage.removeItem('CAR_APP_USER');
+  currentUser = null;
+  document.getElementById('app-view').classList.add('hidden');
+  document.getElementById('login-view').classList.remove('hidden');
+}
+
+function isAdmin() {
+  return currentUser && String(currentUser.role).trim() === 'Admin';
+}
+
+async function initApp() {
+  document.getElementById('login-view').classList.add('hidden');
+  document.getElementById('app-view').classList.remove('hidden');
+  document.getElementById('user-name').textContent = currentUser.name;
+  document.getElementById('user-dept').textContent = currentUser.department;
+
+  const badge = document.getElementById('user-role-badge');
+  badge.textContent = currentUser.role;
+  if (isAdmin()) {
+    badge.className = 'inline-block mt-1 px-2 py-0.5 text-[10px] font-semibold rounded-full bg-indigo-500 text-white';
+    document.getElementById('nav-users').classList.remove('hidden');
+    document.getElementById('btn-add-car').classList.remove('hidden');
+    document.querySelectorAll('.admin-col').forEach(el => el.classList.remove('hidden'));
+  } else {
+    badge.className = 'inline-block mt-1 px-2 py-0.5 text-[10px] font-semibold rounded-full bg-slate-700 text-slate-300';
+    document.getElementById('nav-users').classList.add('hidden');
+    document.getElementById('btn-add-car').classList.add('hidden');
+    document.querySelectorAll('.admin-col').forEach(el => el.classList.add('hidden'));
+  }
+
+  await loadCars(false);
+  await loadUsageDashboard(false);
+}
+
+// ==================== NAVIGATION & MODALS ====================
+function switchTab(tabName) {
+  document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+  document.getElementById('tab-' + tabName).classList.remove('hidden');
+
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.tab === tabName);
+  });
+
+  if (window.innerWidth < 768) toggleSidebar(false);
+
+  if (tabName === 'usage') loadUsageDashboard();
+  if (tabName === 'fuel') loadFuels();
+  if (tabName === 'yp6') loadCarLogs();
+  if (tabName === 'cars') loadCars();
+  if (tabName === 'users' && isAdmin()) loadUsers();
+}
+
+function toggleSidebar(force) {
+  const sb = document.getElementById('sidebar');
+  const ov = document.getElementById('sidebar-overlay');
+  const show = force !== undefined ? force : sb.classList.contains('-translate-x-full');
+  sb.classList.toggle('-translate-x-full', !show);
+  ov.classList.toggle('hidden', !show);
+}
+
+function openModal(id) {
+  const m = document.getElementById(id);
+  m.classList.remove('hidden');
+  m.classList.add('flex');
+}
+function closeModal(id) {
+  const m = document.getElementById(id);
+  m.classList.add('hidden');
+  m.classList.remove('flex');
+}
+
+function openConfigModal() {
+  document.getElementById('config-url-input').value = getScriptUrl();
+  openModal('modal-config');
+}
+function saveConfigUrl() {
+  const url = document.getElementById('config-url-input').value.trim();
+  localStorage.setItem('GAS_SCRIPT_URL', url);
+  document.getElementById('api-warning').classList.toggle('hidden', !!url);
+  closeModal('modal-config');
+  Swal.fire('บันทึกแล้ว', 'อัปเดต Web App URL เรียบร้อย', 'success');
+}
+
+// ==================== CARS & TAX ====================
+async function loadCars(showLoading = true) {
+  const res = await callApi({ action: 'get_cars' }, showLoading);
+  if (res.status === 'success') {
+    carsList = res.data || [];
+    populateCarDropdowns();
+    renderCarsTable();
+    updateTaxAlerts();
+  }
+}
+
+function populateCarDropdowns() {
+  const opts = '<option value="">-- เลือกรถ --</option>' +
+    carsList.map(c => `<option value="${esc(c.plate)}">${esc(c.plate)} (${esc(c.brand)})</option>`).join('');
+  ['use-plate', 'ins-plate', 'fuel-plate'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = opts;
+  });
+  const ypFilter = document.getElementById('yp6-plate-filter');
+  if (ypFilter) {
+    ypFilter.innerHTML = '<option value="">-- รถทุกคัน --</option>' +
+      carsList.map(c => `<option value="${esc(c.plate)}">${esc(c.plate)}</option>`).join('');
+  }
+}
+
+function autoFillCar(prefix) {
+  const plate = document.getElementById(`${prefix}-plate`).value;
+  const car = carsList.find(c => c.plate === plate);
+  if (document.getElementById(`${prefix}-sangkat`)) document.getElementById(`${prefix}-sangkat`).value = car ? car.sangkat : '';
+  if (document.getElementById(`${prefix}-phanek`)) document.getElementById(`${prefix}-phanek`).value = car ? car.phanek : '';
+  if (document.getElementById(`${prefix}-brand`)) document.getElementById(`${prefix}-brand`).value = car ? car.brand : '';
+  if (document.getElementById(`${prefix}-type`)) document.getElementById(`${prefix}-type`).value = car ? car.type : '';
+}
+
+function getTaxStatus(taxDate) {
+  const dt = parseDateObj(taxDate);
+  if (!dt) return { text: 'ยังไม่ระบุ', badge: 'bg-slate-100 text-slate-500', alert: false };
+  const today = new Date(); today.setHours(0,0,0,0);
+  const diffDays = Math.ceil((dt - today) / (1000 * 60 * 60 * 24));
+  if (diffDays < 0) return { text: `หมดอายุแล้ว (${Math.abs(diffDays)} วัน)`, badge: 'bg-rose-100 text-rose-700', alert: true };
+  if (diffDays <= 30) return { text: `เหลือ ${diffDays} วัน`, badge: 'bg-amber-100 text-amber-700', alert: true };
+  return { text: `ปกติ (${diffDays} วัน)`, badge: 'bg-emerald-100 text-emerald-700', alert: false };
+}
+
+function updateTaxAlerts() {
+  document.getElementById('stat-total-cars').textContent = carsList.length;
+  const alerts = carsList.map(c => ({ ...c, st: getTaxStatus(c.taxDate) })).filter(c => c.st.alert);
+  document.getElementById('stat-tax-alert').textContent = alerts.length;
+  const box = document.getElementById('tax-alert-box');
+  const list = document.getElementById('tax-alert-list');
+  if (alerts.length > 0) {
+    box.classList.remove('hidden');
+    list.innerHTML = alerts.map(a => `<li>ทะเบียน <b>${esc(a.plate)}</b> (${esc(a.taxType || 'ภาษี')}) — ${esc(a.st.text)} (ครบกำหนด ${formatDateTH(a.taxDate)})</li>`).join('');
+  } else {
+    box.classList.add('hidden');
+  }
+}
+
+function renderCarsTable() {
+  const tbody = document.getElementById('cars-tbody');
+  if (!carsList.length) {
+    tbody.innerHTML = '<tr><td colspan="8" class="p-6 text-center text-slate-400">ยังไม่มีข้อมูลรถยนต์</td></tr>';
+    return;
+  }
+  tbody.innerHTML = carsList.map(c => {
+    const st = getTaxStatus(c.taxDate);
+    return `<tr class="hover:bg-slate-50">
+      <td class="p-3.5 font-mono text-xs text-slate-500">${esc(c.id)}</td>
+      <td class="p-3.5 font-semibold text-indigo-700">${esc(c.plate)}</td>
+      <td class="p-3.5">${esc(c.brand)} <span class="text-xs text-slate-400">(${esc(c.type)})</span></td>
+      <td class="p-3.5">${esc(c.sangkat)} / ${esc(c.phanek)}</td>
+      <td class="p-3.5">${formatDateTH(c.taxDate)}</td>
+      <td class="p-3.5">${esc(c.taxType || '-')}</td>
+      <td class="p-3.5"><span class="px-2.5 py-1 rounded-full text-xs font-semibold ${st.badge}">${esc(st.text)}</span></td>
+      <td class="p-3.5 text-center ${isAdmin() ? '' : 'hidden'}">
+        <button onclick="openCarModal('${esc(c.id)}')" class="text-indigo-600 hover:text-indigo-800 mr-2"><i class="fa-solid fa-pen-to-square"></i></button>
+        <button onclick="deleteCar('${esc(c.id)}', '${esc(c.plate)}')" class="text-rose-500 hover:text-rose-700"><i class="fa-solid fa-trash"></i></button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function openCarModal(carId = '') {
+  document.getElementById('car-form').reset();
+  document.getElementById('car-id').value = carId;
+  if (carId) {
+    const c = carsList.find(x => x.id === carId);
+    document.getElementById('car-modal-title').textContent = 'แก้ไขข้อมูลรถยนต์';
+    document.getElementById('car-sangkat').value = c.sangkat;
+    document.getElementById('car-phanek').value = c.phanek;
+    document.getElementById('car-plate').value = c.plate;
+    document.getElementById('car-brand').value = c.brand;
+    document.getElementById('car-type').value = c.type;
+    document.getElementById('car-taxDate').value = toInputDate(c.taxDate);
+    document.getElementById('car-taxType').value = c.taxType;
+  } else {
+    document.getElementById('car-modal-title').textContent = 'เพิ่มรถยนต์ใหม่';
+  }
+  openModal('modal-car');
+}
+
+document.getElementById('car-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = document.getElementById('car-id').value;
+  const payload = {
+    action: id ? 'edit_car' : 'add_car',
+    id,
+    sangkat: document.getElementById('car-sangkat').value.trim(),
+    phanek: document.getElementById('car-phanek').value.trim(),
+    plate: document.getElementById('car-plate').value.trim(),
+    brand: document.getElementById('car-brand').value.trim(),
+    type: document.getElementById('car-type').value.trim(),
+    taxDate: document.getElementById('car-taxDate').value,
+    taxType: document.getElementById('car-taxType').value.trim()
+  };
+  const res = await callApi(payload);
+  if (res.status === 'success') {
+    closeModal('modal-car');
+    Swal.fire('สำเร็จ', res.message, 'success');
+    loadCars(false);
+  } else Swal.fire('ผิดพลาด', res.message, 'error');
+});
+
+async function deleteCar(id, plate) {
+  const ok = await Swal.fire({ title: `ลบรถทะเบียน ${plate}?`, icon: 'warning', showCancelButton: true, confirmButtonColor: '#e11d48' });
+  if (!ok.isConfirmed) return;
+  const res = await callApi({ action: 'delete_car', id });
+  if (res.status === 'success') {
+    Swal.fire('ลบแล้ว', res.message, 'success');
+    loadCars(false);
+  } else Swal.fire('ผิดพลาด', res.message, 'error');
+}
+
+// ==================== USAGE, APPROVAL & RETURN ====================
+async function loadUsageDashboard(showLoading = true) {
+  const res = await callApi({ action: 'get_active_uses' }, showLoading);
+  if (res.status === 'success') {
+    activeUsesList = res.data || [];
+    renderUsageLists();
+  }
+}
+
+function renderUsageLists() {
+  const pending = activeUsesList.filter(u => u.status === 'รออนุมัติ');
+  const active = activeUsesList.filter(u => u.status === 'กำลังใช้งาน');
+  document.getElementById('stat-pending-uses').textContent = pending.length;
+  document.getElementById('stat-active-uses').textContent = active.length;
+
+  const pendingEl = document.getElementById('pending-uses-list');
+  pendingEl.innerHTML = pending.length ? pending.map(u => `
+    <div class="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div>
+        <div class="font-semibold text-slate-800">
+          <span class="text-indigo-600">${esc(u.plate)}</span> (${esc(u.brand)})
+          <span class="ml-2 px-2 py-0.5 text-xs rounded-full bg-amber-100 text-amber-700">รออนุมัติ</span>
+        </div>
+        <div class="text-xs text-slate-500 mt-0.5">
+          ผู้ขอ: <b>${esc(u.empName)}</b> | สถานที่: ${esc(u.location)} | ไมล์เริ่ม: ${esc(u.startMile)} | เวลา: ${esc(u.date)}
+        </div>
+      </div>
+      ${isAdmin() ? `
+      <div class="flex gap-2 shrink-0">
+        <button onclick="decideUse('${esc(u.useId)}', 'approved')" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg">
+          <i class="fa-solid fa-check mr-1"></i> อนุมัติ
+        </button>
+        <button onclick="decideUse('${esc(u.useId)}', 'rejected')" class="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-lg">
+          <i class="fa-solid fa-xmark mr-1"></i> ไม่อนุมัติ
+        </button>
+      </div>` : '<span class="text-xs text-amber-600 italic">รอ Admin อนุมัติ</span>'}
+    </div>`).join('') : '<div class="text-center py-4 text-slate-400">ไม่มีรายการรออนุมัติ</div>';
+
+  const activeEl = document.getElementById('active-uses-list');
+  activeEl.innerHTML = active.length ? active.map(u => `
+    <div class="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div>
+        <div class="font-semibold text-slate-800">
+          <span class="text-indigo-600">${esc(u.plate)}</span> (${esc(u.brand)})
+          <span class="ml-2 px-2 py-0.5 text-xs rounded-full bg-emerald-100 text-emerald-700">กำลังใช้งาน</span>
+        </div>
+        <div class="text-xs text-slate-500 mt-0.5">
+          ผู้ใช้: <b>${esc(u.empName)}</b> | สถานที่: ${esc(u.location)} | ไมล์เริ่ม: ${esc(u.startMile)} | เวลา: ${esc(u.date)}
+        </div>
+      </div>
+      <button onclick="openReturnModal('${esc(u.useId)}', '${esc(u.plate)}', '${esc(u.startMile)}')" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shrink-0">
+        <i class="fa-solid fa-rotate-left mr-1"></i> คืนรถ
+      </button>
+    </div>`).join('') : '<div class="text-center py-4 text-slate-400">ไม่มีรถที่กำลังใช้งานในขณะนี้</div>';
+}
+
+function openUseCarModal() {
+  document.getElementById('use-car-form').reset();
+  openModal('modal-use-car');
+}
+
+document.getElementById('use-car-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const res = await callApi({
+    action: 'save_use_car',
+    empName: currentUser.name,
+    sangkat: document.getElementById('use-sangkat').value,
+    phanek: document.getElementById('use-phanek').value,
+    plate: document.getElementById('use-plate').value,
+    brand: document.getElementById('use-brand').value,
+    type: document.getElementById('use-type').value,
+    startMile: document.getElementById('use-startMile').value,
+    location: document.getElementById('use-location').value.trim()
+  });
+  if (res.status === 'success') {
+    closeModal('modal-use-car');
+    Swal.fire('สำเร็จ', res.message, 'success');
+    loadUsageDashboard(false);
+  } else Swal.fire('ผิดพลาด', res.message, 'error');
+});
+
+async function decideUse(useId, decision) {
+  let reason = '';
+  if (decision === 'rejected') {
+    const promptRes = await Swal.fire({ title: 'ระบุเหตุผลที่ไม่อนุมัติ', input: 'text', inputPlaceholder: 'เหตุผล...', showCancelButton: true });
+    if (!promptRes.isConfirmed) return;
+    reason = promptRes.value || '';
+  } else {
+    const ok = await Swal.fire({ title: 'ยืนยันอนุมัติการใช้รถ?', icon: 'question', showCancelButton: true });
+    if (!ok.isConfirmed) return;
+  }
+  const res = await callApi({ action: 'decide_use', empName: currentUser.name, useId, decision, reason });
+  if (res.status === 'success') {
+    Swal.fire('เรียบร้อย', res.message, 'success');
+    loadUsageDashboard(false);
+  } else Swal.fire('ผิดพลาด', res.message, 'error');
+}
+
+function openReturnModal(useId, plate, startMile) {
+  document.getElementById('return-car-form').reset();
+  document.getElementById('return-useId').value = useId;
+  document.getElementById('return-startMile').value = startMile;
+  document.getElementById('return-endMile').min = startMile;
+  document.getElementById('return-car-info').textContent = `รถทะเบียน ${plate} | เลขไมล์ก่อนเดินทาง: ${startMile}`;
+  document.getElementById('return-dist-preview').textContent = '';
+  openModal('modal-return-car');
+}
+
+function calcReturnDist() {
+  const s = parseFloat(document.getElementById('return-startMile').value) || 0;
+  const e = parseFloat(document.getElementById('return-endMile').value) || 0;
+  document.getElementById('return-dist-preview').textContent = e >= s ? `ระยะทางที่ใช้: ${(e - s).toLocaleString()} กม.` : 'เลขไมล์หลังใช้ต้องไม่น้อยกว่าเลขไมล์ก่อนใช้';
+}
+
+document.getElementById('return-car-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const s = parseFloat(document.getElementById('return-startMile').value) || 0;
+  const end = parseFloat(document.getElementById('return-endMile').value) || 0;
+  if (end < s) return Swal.fire('ข้อมูลไม่ถูกต้อง', 'เลขไมล์หลังใช้ต้องมากกว่าหรือเท่ากับเลขไมล์ก่อนใช้', 'warning');
+
+  const res = await callApi({
+    action: 'save_return_car',
+    useId: document.getElementById('return-useId').value,
+    empName: currentUser.name,
+    endMile: end
+  });
+  if (res.status === 'success') {
+    closeModal('modal-return-car');
+    Swal.fire('คืนรถเรียบร้อย', res.message, 'success');
+    loadUsageDashboard(false);
+  } else Swal.fire('ผิดพลาด', res.message, 'error');
+});
+
+// ==================== INSPECTION ====================
+document.getElementById('inspection-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const file = document.getElementById('ins-image').files[0];
+  Swal.fire({ title: 'กำลังอัปโหลดและบันทึก...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+  const imageBase64 = file ? await fileToBase64(file) : '';
+  const res = await callApi({
+    action: 'save_inspection',
+    empName: currentUser.name,
+    sangkat: document.getElementById('ins-sangkat').value,
+    phanek: document.getElementById('ins-phanek').value,
+    plate: document.getElementById('ins-plate').value,
+    c_light: document.getElementById('ins-c_light').value,
+    c_tire: document.getElementById('ins-c_tire').value,
+    c_fluid: document.getElementById('ins-c_fluid').value,
+    c_battery: document.getElementById('ins-c_battery').value,
+    c_brake: document.getElementById('ins-c_brake').value,
+    c_clean: document.getElementById('ins-c_clean').value,
+    note: document.getElementById('ins-note').value.trim(),
+    imageBase64
+  }, false);
+  Swal.close();
+  if (res.status === 'success') {
+    document.getElementById('inspection-form').reset();
+    Swal.fire('บันทึกสำเร็จ', res.message, 'success');
+  } else Swal.fire('ผิดพลาด', res.message, 'error');
+});
+
+// ==================== FUEL LOGS ====================
+async function loadFuels(showLoading = true) {
+  const res = await callApi({ action: 'get_fuels' }, showLoading);
+  if (res.status === 'success') {
+    fuelsList = res.data || [];
+    renderFuels();
+  }
+}
+
+function renderFuels() {
+  const q = document.getElementById('fuel-search').value.toLowerCase();
+  const debtF = document.getElementById('fuel-debt-filter').value;
+  const filtered = fuelsList.filter(f => {
+    const matchText = [f.plate, f.empName, f.station, f.taxInvoice, f.debtNo, f.budget].some(v => String(v || '').toLowerCase().includes(q));
+    const matchDebt = debtF === 'all' ? true : (debtF === 'done' ? f.isDebt : !f.isDebt);
+    return matchText && matchDebt;
+  });
+
+  const sum = filtered.reduce((acc, f) => acc + (parseFloat(f.totalAmount) || 0), 0);
+  document.getElementById('fuel-total-sum').textContent = sum.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  const tbody = document.getElementById('fuel-tbody');
+  if (!filtered.length) {
+    tbody.innerHTML = '<tr><td colspan="11" class="p-6 text-center text-slate-400">ไม่พบข้อมูล</td></tr>';
+    return;
+  }
+  tbody.innerHTML = filtered.map(f => `
+    <tr class="hover:bg-slate-50">
+      <td class="p-3.5">${formatDateTH(f.date)}</td>
+      <td class="p-3.5 font-semibold text-indigo-700">${esc(f.plate)}</td>
+      <td class="p-3.5">${esc(f.empName)}</td>
+      <td class="p-3.5">${esc(f.fuelType)} <div class="text-xs text-slate-400">${esc(f.station)}</div></td>
+      <td class="p-3.5 text-right">${esc(f.quantity)}</td>
+      <td class="p-3.5 text-right font-semibold">${Number(f.totalAmount || 0).toLocaleString('th-TH', {minimumFractionDigits:2})}</td>
+      <td class="p-3.5 text-xs">${esc(f.payType || '-')}</td>
+      <td class="p-3.5 text-xs">
+        <div>งบ: ${esc(f.budget || '-')}</div>
+        <div class="text-slate-400">WBS: ${esc(f.wbs || '-')}</div>
+      </td>
+      <td class="p-3.5">
+        ${f.isDebt
+          ? `<span class="px-2 py-0.5 rounded-full text-xs bg-emerald-100 text-emerald-700 font-medium">ตั้งหนี้แล้ว</span><div class="text-[11px] text-slate-500 mt-0.5">${esc(f.debtNo)}</div>`
+          : `<button onclick="markFuelDebt('${esc(f.id)}')" class="px-2.5 py-1 rounded-lg text-xs bg-amber-100 hover:bg-amber-200 text-amber-800 font-medium">ตั้งหนี้</button>`}
+      </td>
+      <td class="p-3.5 text-xs space-x-2">
+        ${f.receiptUrl ? `<a href="${esc(f.receiptUrl)}" target="_blank" class="text-indigo-600 underline">ใบเสร็จ</a>` : ''}
+        ${f.ypUrl ? `<a href="${esc(f.ypUrl)}" target="_blank" class="text-emerald-600 underline">ยพ.</a>` : ''}
+      </td>
+      <td class="p-3.5 text-center space-x-2">
+        <button onclick="editFuelBudget('${esc(f.id)}', '${esc(f.budget)}')" title="แก้ไขงบ" class="text-amber-600 hover:text-amber-800"><i class="fa-solid fa-coins"></i></button>
+        <button onclick="openFuelModal('${esc(f.id)}')" title="แก้ไข" class="text-indigo-600 hover:text-indigo-800"><i class="fa-solid fa-pen-to-square"></i></button>
+        <button onclick="deleteFuel('${esc(f.id)}')" title="ลบ" class="text-rose-500 hover:text-rose-700"><i class="fa-solid fa-trash"></i></button>
+      </td>
+    </tr>`).join('');
+}
+
+function calcFuelTotal() {
+  const p = parseFloat(document.getElementById('fuel-price').value) || 0;
+  const q = parseFloat(document.getElementById('fuel-quantity').value) || 0;
+  if (p > 0 && q > 0) document.getElementById('fuel-totalAmount').value = (p * q).toFixed(2);
+}
+
+function openFuelModal(fuelId = '') {
+  document.getElementById('fuel-form').reset();
+  document.getElementById('fuel-id').value = fuelId;
+  if (fuelId) {
+    const f = fuelsList.find(x => x.id === fuelId);
+    document.getElementById('fuel-modal-title').textContent = 'แก้ไขข้อมูลเติมน้ำมัน';
+    document.getElementById('fuel-date').value = toInputDate(f.date);
+    document.getElementById('fuel-plate').value = f.plate;
+    document.getElementById('fuel-sangkat').value = f.sangkat;
+    document.getElementById('fuel-phanek').value = f.phanek;
+    document.getElementById('fuel-mile').value = f.mile;
+    document.getElementById('fuel-type').value = f.fuelType;
+    document.getElementById('fuel-payType').value = f.payType || 'เงินสด/สำรองจ่าย';
+    document.getElementById('fuel-station').value = f.station;
+    document.getElementById('fuel-taxInvoice').value = f.taxInvoice;
+    document.getElementById('fuel-price').value = f.price;
+    document.getElementById('fuel-quantity').value = f.quantity;
+    document.getElementById('fuel-totalAmount').value = f.totalAmount;
+    document.getElementById('fuel-bookNo').value = f.bookNo;
+    document.getElementById('fuel-docNo').value = f.docNo;
+    document.getElementById('fuel-network').value = f.network;
+    document.getElementById('fuel-wbs').value = f.wbs;
+    document.getElementById('fuel-budget').value = f.budget;
+  } else {
+    document.getElementById('fuel-modal-title').textContent = 'บันทึกเติมน้ำมันใหม่';
+    document.getElementById('fuel-date').value = toInputDate(new Date());
+  }
+  openModal('modal-fuel');
+}
+
+document.getElementById('fuel-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = document.getElementById('fuel-id').value;
+  const rFile = document.getElementById('fuel-receipt').files[0];
+  const yFile = document.getElementById('fuel-yp').files[0];
+
+  Swal.fire({ title: 'กำลังบันทึกข้อมูล...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+  const receiptBase64 = rFile ? await fileToBase64(rFile) : '';
+  const ypBase64 = yFile ? await fileToBase64(yFile) : '';
+
+  const payload = {
+    action: id ? 'edit_fuel' : 'add_fuel',
+    id,
+    fuelDate: document.getElementById('fuel-date').value,
+    empName: currentUser.name,
+    sangkat: document.getElementById('fuel-sangkat').value.trim(),
+    phanek: document.getElementById('fuel-phanek').value.trim(),
+    plate: document.getElementById('fuel-plate').value,
+    mile: document.getElementById('fuel-mile').value,
+    fuelType: document.getElementById('fuel-type').value,
+    payType: document.getElementById('fuel-payType').value,
+    station: document.getElementById('fuel-station').value.trim(),
+    taxInvoice: document.getElementById('fuel-taxInvoice').value.trim(),
+    price: document.getElementById('fuel-price').value,
+    quantity: document.getElementById('fuel-quantity').value,
+    totalAmount: document.getElementById('fuel-totalAmount').value,
+    bookNo: document.getElementById('fuel-bookNo').value.trim(),
+    docNo: document.getElementById('fuel-docNo').value.trim(),
+    network: document.getElementById('fuel-network').value.trim(),
+    wbs: document.getElementById('fuel-wbs').value.trim(),
+    budget: document.getElementById('fuel-budget').value.trim(),
+    isDebt: id ? undefined : false,
+    receiptBase64,
+    receiptName: rFile ? rFile.name : '',
+    ypBase64,
+    ypName: yFile ? yFile.name : ''
+  };
+
+  const res = await callApi(payload, false);
+  Swal.close();
+  if (res.status === 'success') {
+    closeModal('modal-fuel');
+    Swal.fire('สำเร็จ', res.message, 'success');
+    loadFuels(false);
+  } else Swal.fire('ผิดพลาด', res.message, 'error');
+});
+
+async function markFuelDebt(id) {
+  const { value: debtNo, isConfirmed } = await Swal.fire({
+    title: 'บันทึกเลขที่ตั้งหนี้',
+    input: 'text',
+    inputPlaceholder: 'กรอกเลขที่เอกสารตั้งหนี้',
+    showCancelButton: true
+  });
+  if (!isConfirmed || !debtNo) return;
+  const res = await callApi({ action: 'mark_fuel_debt', id, debtNo });
+  if (res.status === 'success') {
+    Swal.fire('สำเร็จ', res.message, 'success');
+    loadFuels(false);
+  } else Swal.fire('ผิดพลาด', res.message, 'error');
+}
+
+async function editFuelBudget(id, currentBudget) {
+  const { value: budget, isConfirmed } = await Swal.fire({
+    title: 'ระบุรหัสงบประมาณ',
+    input: 'text',
+    inputValue: currentBudget || '',
+    showCancelButton: true
+  });
+  if (!isConfirmed) return;
+  const res = await callApi({ action: 'save_fuel_budget', id, budget });
+  if (res.status === 'success') {
+    Swal.fire('สำเร็จ', res.message, 'success');
+    loadFuels(false);
+  } else Swal.fire('ผิดพลาด', res.message, 'error');
+}
+
+async function deleteFuel(id) {
+  const ok = await Swal.fire({ title: 'ยืนยันลบรายการเติมน้ำมันนี้?', icon: 'warning', showCancelButton: true, confirmButtonColor: '#e11d48' });
+  if (!ok.isConfirmed) return;
+  const res = await callApi({ action: 'delete_fuel', id });
+  if (res.status === 'success') {
+    Swal.fire('ลบแล้ว', res.message, 'success');
+    loadFuels(false);
+  } else Swal.fire('ผิดพลาด', res.message, 'error');
+}
+
+// ==================== YP.6 CAR LOGS ====================
+function getCol(row, keywords, fallbackIdx) {
+  const keys = Object.keys(row);
+  for (const kw of keywords) {
+    const found = keys.find(k => k.toLowerCase().includes(kw.toLowerCase()));
+    if (found !== undefined) return row[found];
+  }
+  return keys[fallbackIdx] !== undefined ? row[keys[fallbackIdx]] : '';
+}
+
+async function loadCarLogs() {
+  const res = await callApi({ action: 'get_car_logs' });
+  if (res.status === 'success') {
+    carLogsList = (res.data || []).reverse();
+    renderYP6();
+  } else {
+    Swal.fire('ผิดพลาด', res.message, 'error');
+  }
+}
+
+function getFilteredYP6() {
+  const plateF = document.getElementById('yp6-plate-filter').value;
+  const q = document.getElementById('yp6-search').value.toLowerCase();
+  return carLogsList.filter(row => {
+    const plate = getCol(row, ['ทะเบียน', 'plate'], 5);
+    const date = getCol(row, ['วันที่', 'เวลา', 'date'], 1);
+    const emp = getCol(row, ['ผู้ขอ', 'พนักงาน', 'emp'], 2);
+    const loc = getCol(row, ['สถานที่', 'location'], 9);
+    const matchPlate = !plateF || plate === plateF;
+    const matchText = [plate, date, emp, loc].some(v => String(v || '').toLowerCase().includes(q));
+    return matchPlate && matchText;
+  });
+}
+
+function renderYP6() {
+  const rows = getFilteredYP6();
+  const plateF = document.getElementById('yp6-plate-filter').value;
+  document.getElementById('print-yp6-subtitle').textContent = plateF ? `ทะเบียนรถ: ${plateF}` : 'รถทุกคัน';
+
+  const tbody = document.getElementById('yp6-tbody');
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="9" class="p-6 text-center text-slate-400">ไม่พบประวัติการใช้รถ</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows.map(r => {
+    const date = getCol(r, ['วันที่', 'เวลา', 'date'], 1);
+    const emp = getCol(r, ['ผู้ขอ', 'พนักงาน', 'emp'], 2);
+    const plate = getCol(r, ['ทะเบียน', 'plate'], 5);
+    const sMile = parseFloat(getCol(r, ['ไมล์ก่อน', 'start'], 8)) || 0;
+    const loc = getCol(r, ['สถานที่', 'location'], 9);
+    const status = getCol(r, ['สถานะ', 'status'], 10);
+    const eMileRaw = getCol(r, ['ไมล์หลัง', 'end', 'ล่าสุด'], 11);
+    const eMile = parseFloat(eMileRaw);
+    const dist = !isNaN(eMile) && eMile >= sMile ? (eMile - sMile).toLocaleString() : '-';
+    const approver = getCol(r, ['ผู้อนุมัติ', 'approver'], 12);
+
+    return `<tr class="hover:bg-slate-50">
+      <td class="p-3">${esc(date)}</td>
+      <td class="p-3 font-semibold text-indigo-700">${esc(plate)}</td>
+      <td class="p-3">${esc(emp)}</td>
+      <td class="p-3">${esc(loc)}</td>
+      <td class="p-3 text-right">${sMile.toLocaleString()}</td>
+      <td class="p-3 text-right">${!isNaN(eMile) ? eMile.toLocaleString() : '-'}</td>
+      <td class="p-3 text-right font-semibold">${dist}</td>
+      <td class="p-3">${esc(status)}</td>
+      <td class="p-3">${esc(approver || '-')}</td>
+    </tr>`;
+  }).join('');
+}
+
+function exportYP6CSV() {
+  const rows = getFilteredYP6();
+  if (!rows.length) return Swal.fire('ไม่มีข้อมูลสำหรับ Export', '', 'info');
+  const headers = ['วัน/เวลา', 'ทะเบียนรถ', 'ผู้ขอใช้รถ', 'สถานที่', 'ไมล์ก่อน', 'ไมล์หลัง', 'ระยะทาง', 'สถานะ', 'ผู้อนุมัติ'];
+  const csvRows = [headers.join(',')];
+  rows.forEach(r => {
+    const s = parseFloat(getCol(r, ['ไมล์ก่อน'], 8)) || 0;
+    const e = parseFloat(getCol(r, ['ไมล์หลัง'], 11));
+    const vals = [
+      getCol(r, ['วันที่', 'เวลา'], 1),
+      getCol(r, ['ทะเบียน'], 5),
+      getCol(r, ['ผู้ขอ'], 2),
+      getCol(r, ['สถานที่'], 9),
+      s,
+      isNaN(e) ? '' : e,
+      (!isNaN(e) && e >= s) ? (e - s) : '',
+      getCol(r, ['สถานะ'], 10),
+      getCol(r, ['ผู้อนุมัติ'], 12)
+    ].map(v => `"${String(v ?? '').replace(/"/g, '""')}"`);
+    csvRows.push(vals.join(','));
+  });
+  const blob = new Blob(['\uFEFF' + csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = `YP6_CarLogs_${new Date().toISOString().slice(0,10)}.csv`;
+  link.click();
+}
+
+// ==================== USERS (ADMIN) ====================
+async function loadUsers() {
+  const res = await callApi({ action: 'get_users' });
+  if (res.status === 'success') {
+    usersList = res.data || [];
+    const tbody = document.getElementById('users-tbody');
+    tbody.innerHTML = usersList.map(u => `
+      <tr class="hover:bg-slate-50">
+        <td class="p-3.5 font-mono font-semibold">${esc(u.empId)}</td>
+        <td class="p-3.5">${esc(u.name)}</td>
+        <td class="p-3.5">${esc(u.department)}</td>
+        <td class="p-3.5"><span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${u.role === 'Admin' ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-600'}">${esc(u.role)}</span></td>
+        <td class="p-3.5 text-center space-x-2">
+          <button onclick="openUserModal('${esc(u.empId)}')" class="text-indigo-600 hover:text-indigo-800"><i class="fa-solid fa-pen-to-square"></i></button>
+          <button onclick="deleteUser('${esc(u.empId)}', '${esc(u.name)}')" class="text-rose-500 hover:text-rose-700"><i class="fa-solid fa-trash"></i></button>
+        </td>
+      </tr>`).join('');
+  }
+}
+
+function openUserModal(empId = '') {
+  document.getElementById('user-form').reset();
+  document.getElementById('user-originalEmpId').value = empId;
+  if (empId) {
+    const u = usersList.find(x => String(x.empId) === String(empId));
+    document.getElementById('user-modal-title').textContent = 'แก้ไขข้อมูลผู้ใช้งาน';
+    document.getElementById('user-empId').value = u.empId;
+    document.getElementById('user-input-name').value = u.name;
+    document.getElementById('user-input-dept').value = u.department;
+    document.getElementById('user-input-role').value = u.role;
+  } else {
+    document.getElementById('user-modal-title').textContent = 'เพิ่มผู้ใช้งานใหม่';
+  }
+  openModal('modal-user');
+}
+
+document.getElementById('user-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const originalEmpId = document.getElementById('user-originalEmpId').value;
+  const res = await callApi({
+    action: originalEmpId ? 'edit_user' : 'add_user',
+    originalEmpId,
+    empId: document.getElementById('user-empId').value.trim(),
+    name: document.getElementById('user-input-name').value.trim(),
+    department: document.getElementById('user-input-dept').value.trim(),
+    role: document.getElementById('user-input-role').value
+  });
+  if (res.status === 'success') {
+    closeModal('modal-user');
+    Swal.fire('สำเร็จ', res.message, 'success');
+    loadUsers();
+  } else Swal.fire('ผิดพลาด', res.message, 'error');
+});
+
+async function deleteUser(empId, name) {
+  const ok = await Swal.fire({ title: `ลบผู้ใช้ ${name}?`, icon: 'warning', showCancelButton: true, confirmButtonColor: '#e11d48' });
+  if (!ok.isConfirmed) return;
+  const res = await callApi({ action: 'delete_user', empId });
+  if (res.status === 'success') {
+    Swal.fire('ลบแล้ว', res.message, 'success');
+    loadUsers();
+  } else Swal.fire('ผิดพลาด', res.message, 'error');
+}
+</script>
+</body>
+</html>
